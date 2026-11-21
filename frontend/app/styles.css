@@ -118,3 +118,18 @@ form > input { margin-bottom: 23px; }
 .profile-form input:not([type="file"]) { width: 100%; box-sizing: border-box; margin-bottom: 10px; }
 .profile-form input[readonly] { background: #f4f6f5; color: #71847a; }
 .profile-form .profile-save { align-self: flex-end; margin-top: 6px; }
+
+.monitor-form { display: flex; align-items: end; gap: 16px; flex-wrap: wrap; padding: 24px; background: #fff; border: 1px solid #e5e9e7; border-radius: 14px; }
+.monitor-form > div { display: grid; gap: 8px; flex: 1; min-width: 180px; }
+.monitor-form label { font-size: 14px; font-weight: 600; }
+.monitor-form input { width: 100%; padding: 12px; border: 1px solid #d9e1dd; border-radius: 8px; font: inherit; }
+.monitor-form .profile-save { margin: 0; }
+.monitor-list { display: grid; gap: 12px; margin-top: 24px; }
+.monitor-card { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; padding: 20px 24px; background: #fff; border: 1px solid #e5e9e7; border-radius: 14px; }
+.monitor-details { display: grid; gap: 6px; flex: 1; min-width: 200px; overflow-wrap: anywhere; }
+.monitor-details span { color: #687b73; font-size: 13px; }
+.monitor-status { padding: 6px 10px; border-radius: 20px; font-size: 13px; font-weight: 600; }
+.monitor-status.up { color: #137451; background: #e2f6ed; }
+.monitor-status.down { color: #a33131; background: #fbeaea; }
+.monitor-status.pending { color: #786020; background: #faf2d8; }
+.monitor-delete { background: transparent; border: 0; color: #a33131; cursor: pointer; font: inherit; }

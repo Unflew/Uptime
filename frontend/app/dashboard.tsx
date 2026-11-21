@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import Monitors from "./monitors";
 import { usePathname } from "next/navigation";
 
 type Profile = { login: string; display_name: string; created_at: string; avatar_url: string };
@@ -115,6 +116,7 @@ export default function Dashboard({ onLogout, loading, error }: { onLogout: () =
           </details>
         </header>
         <div className="dashboard-content">
+          {!isProfile && <Monitors onLogout={onLogout} />}
           {isProfile && <>
             <div className="dashboard-eyebrow">ВАШ АККАУНТ</div>
             <h1>Профиль<span>.</span></h1>
