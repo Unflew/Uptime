@@ -62,9 +62,19 @@ func TestPollingIntegration(t *testing.T) {
 	if err = db.Create(&m).Error; err != nil {
 		t.Fatal(err)
 	}
+	if err = db.Model(&m).Update("lease_until", time.Now().Add(time.Minute)).Error; err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go s.Run(ctx)
+	time.Sleep(1200 * time.Millisecond)
+	if hits.Load() != 0 {
+		t.Fatal("active lease was ignored")
+	}
+	if err = db.Model(&m).Update("lease_until", time.Now().Add(-time.Second)).Error; err != nil {
+		t.Fatal(err)
+	}
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		if err = db.First(&m, m.ID).Error; err != nil {
@@ -80,5 +90,28 @@ func TestPollingIntegration(t *testing.T) {
 	}
 	if time.Until(m.NextCheckAt) < 50*time.Second {
 		t.Fatalf("next check not scheduled: %v", m.NextCheckAt)
+	}
+}
+
+func TestRedirectIsNotFollowed(t *testing.T) {
+	var destinationHits atomic.Int32
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/destination" {
+			destinationHits.Add(1)
+			http.Error(w, "down", 500)
+			return
+		}
+		http.Redirect(w, r, "/destination", http.StatusFound)
+	}))
+	defer site.Close()
+	s := New(nil)
+	s.client.Transport = site.Client().Transport
+	response, err := s.client.Get(site.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusFound || destinationHits.Load() != 0 {
+		t.Fatalf("status %d, destination requests %d", response.StatusCode, destinationHits.Load())
 	}
 }

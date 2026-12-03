@@ -2,7 +2,7 @@
 
 import { apiFetch } from "../lib/client";
 
-import { refreshSession } from "../lib/session";
+import { logoutSession, refreshSession, resetSessionState } from "../lib/session";
 
 import { FormEvent, useEffect, useState } from "react";
 import Dashboard from "./dashboard";
@@ -75,6 +75,7 @@ export default function Home() {
       });
       if (response.ok) {
         setPassword("");
+        resetSessionState();
         setAuthenticated(true);
       } else if (response.status === 409) {
         setError("Этот логин уже занят. Попробуйте другой.");
@@ -95,7 +96,7 @@ export default function Home() {
   async function logout() {
     setLoading(true);
     try {
-      const response = await apiFetch("/api/auth/logout", { method: "POST" });
+      const response = await logoutSession();
       if (!response.ok) throw new Error();
       setAuthenticated(false);
       setPassword("");

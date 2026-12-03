@@ -301,6 +301,50 @@ func TestPostgresAuthFlow(t *testing.T) {
 	if w = call("/auth/login", credentials); w.Code != 200 {
 		t.Fatalf("login: %d", w.Code)
 	}
+	rotated, err := s.Login(context.Background(), login, "password123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	successor, err := s.Refresh(context.Background(), rotated.RefreshToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w = call("/auth/logout", map[string]string{"refresh_token": rotated.RefreshToken}); w.Code != 200 {
+		t.Fatalf("logout old token: %d", w.Code)
+	}
+	if _, err := s.Refresh(context.Background(), successor.RefreshToken); err == nil {
+		t.Fatal("successor refresh remained valid after logout")
+	}
+	if _, err := s.UserID(successor.AccessToken); err == nil {
+		t.Fatal("successor access token remained valid after logout")
+	}
+	for i := 0; i < 5; i++ {
+		initial, err := s.Login(context.Background(), login, "password123")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var refreshed Tokens
+		var refreshErr error
+		var racing sync.WaitGroup
+		racing.Add(2)
+		go func() {
+			defer racing.Done()
+			refreshed, refreshErr = s.Refresh(context.Background(), initial.RefreshToken)
+		}()
+		go func() {
+			defer racing.Done()
+			call("/auth/logout", map[string]string{"refresh_token": initial.RefreshToken})
+		}()
+		racing.Wait()
+		if refreshErr == nil {
+			if _, err := s.Refresh(context.Background(), refreshed.RefreshToken); err == nil {
+				t.Fatal("refresh succeeded after concurrent logout")
+			}
+			if _, err := s.UserID(refreshed.AccessToken); err == nil {
+				t.Fatal("access token survived concurrent logout")
+			}
+		}
+	}
 	var wg sync.WaitGroup
 	results := make(chan int, 2)
 	for i := 0; i < 2; i++ {

@@ -25,6 +25,7 @@ type Monitor struct {
 	URL             string     `json:"url"`
 	IntervalSeconds int        `json:"interval_seconds"`
 	NextCheckAt     time.Time  `json:"-"`
+	LeaseVersion    int64      `json:"-"`
 	CheckedAt       *time.Time `json:"checked_at"`
 	StatusCode      *int       `json:"status_code"`
 	IsUp            *bool      `json:"is_up"`
@@ -38,12 +39,7 @@ type Service struct {
 
 func New(db *gorm.DB) *Service {
 	transport := &http.Transport{Proxy: nil, DialContext: safeDial, DisableKeepAlives: true}
-	return &Service{db: db, client: &http.Client{Transport: transport, Timeout: 10 * time.Second, CheckRedirect: func(_ *http.Request, via []*http.Request) error {
-		if len(via) >= 5 {
-			return errors.New("too many redirects")
-		}
-		return nil
-	}}}
+	return &Service{db: db, client: &http.Client{Transport: transport, Timeout: 10 * time.Second, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}}
 }
 
 func safeDial(ctx context.Context, network, address string) (net.Conn, error) {
@@ -165,7 +161,7 @@ func (s *Service) Run(ctx context.Context) {
 				goto nextTick
 			}
 			var m Monitor
-			result := s.db.WithContext(ctx).Raw(`UPDATE monitors SET next_check_at = NOW() + interval '1 second' * interval_seconds WHERE id = (SELECT id FROM monitors WHERE next_check_at <= NOW() ORDER BY next_check_at FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING *`).Scan(&m)
+			result := s.db.WithContext(ctx).Raw(`UPDATE monitors SET lease_until = NOW() + interval '30 seconds', lease_version = lease_version + 1 WHERE id = (SELECT id FROM monitors WHERE next_check_at <= NOW() AND (lease_until IS NULL OR lease_until <= NOW()) ORDER BY next_check_at FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING *`).Scan(&m)
 			if result.Error != nil {
 				log.Printf("monitor claim: %v", result.Error)
 			}
@@ -196,7 +192,7 @@ func (s *Service) check(ctx context.Context, m Monitor) {
 	}
 	elapsed := time.Since(start).Milliseconds()
 	now := time.Now().UTC()
-	if err := s.db.WithContext(ctx).Model(&Monitor{}).Where("id = ?", m.ID).Updates(map[string]any{"checked_at": now, "status_code": code, "is_up": up, "response_ms": elapsed}).Error; err != nil {
+	if err := s.db.WithContext(ctx).Model(&Monitor{}).Where("id = ? AND lease_version = ?", m.ID, m.LeaseVersion).Updates(map[string]any{"checked_at": now, "status_code": code, "is_up": up, "response_ms": elapsed, "lease_until": nil, "next_check_at": now.Add(time.Duration(m.IntervalSeconds) * time.Second)}).Error; err != nil {
 		log.Printf("monitor %d result: %v", m.ID, err)
 	}
 }
