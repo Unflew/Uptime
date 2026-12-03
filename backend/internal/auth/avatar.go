@@ -92,6 +92,12 @@ func (s *Service) uploadFile(w http.ResponseWriter, r *http.Request, avatar bool
 		return
 	}
 	if !avatar {
+		id, _ := UserIDFromContext(r.Context())
+		if err := s.db.WithContext(r.Context()).Exec("INSERT INTO uploaded_files (name, user_id) VALUES (?, ?)", name, id).Error; err != nil {
+			os.Remove(path)
+			respondError(w, 500, "internal server error")
+			return
+		}
 		respond(w, 201, map[string]string{"url": "/api/files/" + name})
 		return
 	}
@@ -150,6 +156,16 @@ func (s *Service) serveFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := hex.DecodeString(name); err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	id, _ := UserIDFromContext(r.Context())
+	var count int64
+	if err := s.db.WithContext(r.Context()).Table("uploaded_files").Where("name = ? AND user_id = ?", name, id).Count(&count).Error; err != nil {
+		respondError(w, 500, "internal server error")
+		return
+	}
+	if count == 0 {
 		http.NotFound(w, r)
 		return
 	}

@@ -1,7 +1,12 @@
 "use client";
 
+import { apiFetch } from "../lib/client";
+
+import { refreshSession } from "../lib/session";
+
 import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import Monitors from "./monitors";
 import { usePathname } from "next/navigation";
 
 type Profile = { login: string; display_name: string; created_at: string; avatar_url: string };
@@ -29,7 +34,7 @@ export default function Dashboard({ onLogout, loading, error }: { onLogout: () =
     async function authenticatedFetch(send: () => Promise<Response>) {
       let response = await send();
       if (response.status === 401) {
-        const refresh = await fetch("/api/auth/refresh", { method: "POST" });
+        const refresh = await refreshSession();
         if (refresh.ok) response = await send();
         else if (refresh.status === 401) { await onLogout(); throw new Error("session"); }
       }
@@ -40,7 +45,7 @@ export default function Dashboard({ onLogout, loading, error }: { onLogout: () =
         const response = await authenticatedFetch(() => {
           const body = new FormData();
           body.set("file", avatar);
-          return fetch("/api/files?purpose=avatar", { method: "POST", body });
+          return apiFetch("/api/files?purpose=avatar", { method: "POST", body });
         });
         if (!response.ok) {
           setSaveMessage(response.status === 400 ? "Выберите изображение JPEG, PNG или GIF размером до 5 МБ." : "Не удалось сохранить аватар. Попробуйте ещё раз.");
@@ -51,7 +56,7 @@ export default function Dashboard({ onLogout, loading, error }: { onLogout: () =
         setAvatar(null);
         if (avatarInput.current) avatarInput.current.value = "";
       }
-      const response = await authenticatedFetch(() => fetch("/api/auth/profile", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ display_name: trimmed }) }));
+      const response = await authenticatedFetch(() => apiFetch("/api/auth/profile", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ display_name: trimmed }) }));
       if (!response.ok) throw new Error("profile");
       const data = await response.json();
       setProfile(data);
@@ -73,10 +78,10 @@ export default function Dashboard({ onLogout, loading, error }: { onLogout: () =
     let active = true;
     async function load() {
       try {
-        let response = await fetch("/api/auth/profile", { cache: "no-store" });
+        let response = await apiFetch("/api/auth/profile", { cache: "no-store" });
         if (response.status === 401) {
-          const refresh = await fetch("/api/auth/refresh", { method: "POST" });
-          if (refresh.ok) response = await fetch("/api/auth/profile", { cache: "no-store" });
+          const refresh = await refreshSession();
+          if (refresh.ok) response = await apiFetch("/api/auth/profile", { cache: "no-store" });
           else if (refresh.status === 401) {
             if (active) await onLogout();
             return;
@@ -115,6 +120,7 @@ export default function Dashboard({ onLogout, loading, error }: { onLogout: () =
           </details>
         </header>
         <div className="dashboard-content">
+          {!isProfile && <Monitors onLogout={onLogout} />}
           {isProfile && <>
             <div className="dashboard-eyebrow">ВАШ АККАУНТ</div>
             <h1>Профиль<span>.</span></h1>

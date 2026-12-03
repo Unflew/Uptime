@@ -1,14 +1,18 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"log"
 	"net/http"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"uptime-up/backend/internal/auth"
 	"uptime-up/backend/internal/config"
 	"uptime-up/backend/internal/database"
+	"uptime-up/backend/internal/monitor"
 )
 
 func main() {
@@ -26,9 +30,27 @@ func main() {
 	}
 	defer sqlDB.Close()
 	service := auth.New(db, cfg.JWTSecret, cfg.AccessTTL, cfg.RefreshTTL)
-	server := &http.Server{Addr: cfg.Addr, Handler: service.Handler(), ReadHeaderTimeout: 5 * time.Second}
+	monitors := monitor.New(db)
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	done := make(chan struct{})
+	go func() { defer close(done); monitors.Run(ctx) }()
+	mux := http.NewServeMux()
+	mux.Handle("/monitors", service.RequireAuth(monitors.Handler()))
+	mux.Handle("/", service.Handler())
+	server := &http.Server{Addr: cfg.Addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	go func() {
+		<-ctx.Done()
+		shutdown, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		if err := server.Shutdown(shutdown); err != nil {
+			log.Printf("shutdown: %v", err)
+		}
+	}()
 	log.Printf("server listening on %s", cfg.Addr)
 	if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
 	}
+	stop()
+	<-done
 }
