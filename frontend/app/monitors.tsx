@@ -1,5 +1,7 @@
 "use client";
 
+import { apiFetch } from "../lib/client";
+
 import { refreshSession } from "../lib/session";
 
 import { FormEvent, useEffect, useState } from "react";
@@ -15,10 +17,10 @@ export default function Monitors({ onLogout }: { onLogout: () => Promise<void> }
   const [loaded, setLoaded] = useState(false);
 
   async function request(input: string, init?: RequestInit) {
-    let response = await fetch(input, init);
+    let response = await apiFetch(input, init);
     if (response.status === 401) {
       const refresh = await refreshSession();
-      if (refresh.ok) response = await fetch(input, init);
+      if (refresh.ok) response = await apiFetch(input, init);
       else if (refresh.status === 401) { await onLogout(); throw new Error("session"); }
     }
     return response;

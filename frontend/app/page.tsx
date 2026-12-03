@@ -1,5 +1,7 @@
 "use client";
 
+import { apiFetch } from "../lib/client";
+
 import { refreshSession } from "../lib/session";
 
 import { FormEvent, useEffect, useState } from "react";
@@ -10,7 +12,7 @@ type Mode = "login" | "register";
 let sessionRequest: Promise<boolean> | null = null;
 function restoreSession() {
   if (!sessionRequest) {
-    sessionRequest = fetch("/api/auth/session", { cache: "no-store" })
+    sessionRequest = apiFetch("/api/auth/session", { cache: "no-store" })
       .then(async (response) => {
         if (!response.ok) return false;
         const session = await response.json();
@@ -66,7 +68,7 @@ export default function Home() {
     }
     setLoading(true);
     try {
-      const response = await fetch(`/api/auth/${mode}`, {
+      const response = await apiFetch(`/api/auth/${mode}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ login, password }),
@@ -93,7 +95,7 @@ export default function Home() {
   async function logout() {
     setLoading(true);
     try {
-      const response = await fetch("/api/auth/logout", { method: "POST" });
+      const response = await apiFetch("/api/auth/logout", { method: "POST" });
       if (!response.ok) throw new Error();
       setAuthenticated(false);
       setPassword("");

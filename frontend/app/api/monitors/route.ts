@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ACCESS_COOKIE } from "../../../lib/auth";
+import { authorizedBackend } from "../../../lib/backend";
 
 async function proxy(request: NextRequest) {
   if (request.method !== "GET") {
@@ -11,16 +11,15 @@ async function proxy(request: NextRequest) {
       } catch { return NextResponse.json({ error: "Invalid origin" }, { status: 403 }); }
     }
   }
-  const token = request.cookies.get(ACCESS_COOKIE)?.value;
-  if (!token) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const backend = authorizedBackend(request);
+  if (!backend) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   try {
-    const upstream = await fetch(`${process.env.BACKEND_URL ?? "http://127.0.0.1:8080"}/monitors${request.nextUrl.search}`, {
+    const upstream = await backend.request({
+      url: `/monitors${request.nextUrl.search}`,
       method: request.method,
-      headers: { Authorization: `Bearer ${token}`, ...(request.method === "POST" ? { "Content-Type": "application/json" } : {}) },
-      ...(request.method === "POST" ? { body: await request.text() } : {}),
-      cache: "no-store", signal: AbortSignal.timeout(10000),
+      ...(request.method === "POST" ? { data: await request.text(), headers: { "Content-Type": "application/json" } } : {}),
     });
-    return NextResponse.json(await upstream.json(), { status: upstream.status, headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json(upstream.data, { status: upstream.status, headers: { "Cache-Control": "no-store" } });
   } catch { return NextResponse.json({ error: "Service unavailable" }, { status: 503 }); }
 }
 export const GET = proxy;

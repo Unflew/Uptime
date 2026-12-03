@@ -1,7 +1,7 @@
+import { backendClient } from "../../../../lib/backend";
 import { NextRequest, NextResponse } from "next/server";
 import { ACCESS_COOKIE, REFRESH_COOKIE } from "../../../../lib/auth";
 
-const backendUrl = process.env.BACKEND_URL ?? "http://127.0.0.1:8080";
 
 export async function POST(request: NextRequest, context: { params: Promise<{ action: string }> }) {
   const { action } = await context.params;
@@ -23,8 +23,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ac
     const token = request.cookies.get(REFRESH_COOKIE)?.value;
     if (token) {
       try {
-        const upstream = await fetch(`${backendUrl}/auth/logout`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ refresh_token: token }), signal: AbortSignal.timeout(10000) });
-        if (!upstream.ok) return NextResponse.json({ error: "Logout failed" }, { status: 503 });
+        const upstream = await backendClient().post("/auth/logout", { refresh_token: token });
+        if (upstream.status < 200 || upstream.status >= 300) return NextResponse.json({ error: "Logout failed" }, { status: 503 });
       } catch { return NextResponse.json({ error: "Service unavailable" }, { status: 503 }); }
     }
     const response = NextResponse.json({ ok: true });
@@ -47,14 +47,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ac
   }
 
   try {
-    const upstream = await fetch(`${backendUrl}/auth/${action}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-      cache: "no-store",
-      signal: AbortSignal.timeout(10000),
-    });
-    if (!upstream.ok) {
+    const upstream = await backendClient().post(`/auth/${action}`, body);
+    if (upstream.status < 200 || upstream.status >= 300) {
       const response = NextResponse.json({ error: "Authentication failed" }, { status: upstream.status });
       if (action === "refresh" && upstream.status === 401) {
         response.cookies.delete(ACCESS_COOKIE);
@@ -62,7 +56,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ac
       }
       return response;
     }
-    const tokens = await upstream.json();
+    const tokens = upstream.data;
     if (typeof tokens.access_token !== "string" || typeof tokens.refresh_token !== "string" ||
         !Number.isFinite(tokens.expires_in) || tokens.expires_in <= 0) {
       throw new Error("Invalid backend response");

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ACCESS_COOKIE } from "../../../../lib/auth";
+import { authorizedBackend } from "../../../../lib/backend";
 
 async function proxy(request: NextRequest, method: "GET" | "PATCH") {
   if (method === "PATCH") {
@@ -11,18 +11,15 @@ async function proxy(request: NextRequest, method: "GET" | "PATCH") {
       } catch { return NextResponse.json({ error: "Invalid origin" }, { status: 403 }); }
     }
   }
-  const token = request.cookies.get(ACCESS_COOKIE)?.value;
-  if (!token) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const backend = authorizedBackend(request);
+  if (!backend) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   try {
-    const upstream = await fetch(`${process.env.BACKEND_URL ?? "http://127.0.0.1:8080"}/auth/me`, {
-      method,
-      headers: { Authorization: `Bearer ${token}`, ...(method === "PATCH" ? { "Content-Type": "application/json" } : {}) },
-      ...(method === "PATCH" ? { body: await request.text() } : {}),
-      cache: "no-store",
-      signal: AbortSignal.timeout(10000),
+    const upstream = await backend.request({
+      url: "/auth/me", method,
+      ...(method === "PATCH" ? { data: await request.text(), headers: { "Content-Type": "application/json" } } : {}),
     });
-    if (!upstream.ok) return NextResponse.json({ error: "Unable to load profile" }, { status: upstream.status });
-    return NextResponse.json(await upstream.json(), { headers: { "Cache-Control": "no-store" } });
+    if (upstream.status < 200 || upstream.status >= 300) return NextResponse.json({ error: "Unable to load profile" }, { status: upstream.status });
+    return NextResponse.json(upstream.data, { headers: { "Cache-Control": "no-store" } });
   } catch {
     return NextResponse.json({ error: "Service unavailable" }, { status: 503 });
   }
