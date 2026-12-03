@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"gorm.io/gorm"
@@ -148,6 +150,8 @@ func (s *Service) Run(ctx context.Context) {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	slots := make(chan struct{}, 20)
+	var workers sync.WaitGroup
+	defer workers.Wait()
 	for {
 		select {
 		case <-ctx.Done():
@@ -162,11 +166,15 @@ func (s *Service) Run(ctx context.Context) {
 			}
 			var m Monitor
 			result := s.db.WithContext(ctx).Raw(`UPDATE monitors SET next_check_at = NOW() + interval '1 second' * interval_seconds WHERE id = (SELECT id FROM monitors WHERE next_check_at <= NOW() ORDER BY next_check_at FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING *`).Scan(&m)
+			if result.Error != nil {
+				log.Printf("monitor claim: %v", result.Error)
+			}
 			if result.Error != nil || result.RowsAffected == 0 {
 				<-slots
 				break
 			}
-			go func() { defer func() { <-slots }(); s.check(ctx, m) }()
+			workers.Add(1)
+			go func() { defer workers.Done(); defer func() { <-slots }(); s.check(ctx, m) }()
 		}
 	nextTick:
 	}
@@ -188,5 +196,7 @@ func (s *Service) check(ctx context.Context, m Monitor) {
 	}
 	elapsed := time.Since(start).Milliseconds()
 	now := time.Now().UTC()
-	s.db.WithContext(ctx).Model(&Monitor{}).Where("id = ?", m.ID).Updates(map[string]any{"checked_at": now, "status_code": code, "is_up": up, "response_ms": elapsed})
+	if err := s.db.WithContext(ctx).Model(&Monitor{}).Where("id = ?", m.ID).Updates(map[string]any{"checked_at": now, "status_code": code, "is_up": up, "response_ms": elapsed}).Error; err != nil {
+		log.Printf("monitor %d result: %v", m.ID, err)
+	}
 }

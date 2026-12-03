@@ -1,5 +1,7 @@
 "use client";
 
+import { refreshSession } from "../lib/session";
+
 import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Monitors from "./monitors";
@@ -30,7 +32,7 @@ export default function Dashboard({ onLogout, loading, error }: { onLogout: () =
     async function authenticatedFetch(send: () => Promise<Response>) {
       let response = await send();
       if (response.status === 401) {
-        const refresh = await fetch("/api/auth/refresh", { method: "POST" });
+        const refresh = await refreshSession();
         if (refresh.ok) response = await send();
         else if (refresh.status === 401) { await onLogout(); throw new Error("session"); }
       }
@@ -76,7 +78,7 @@ export default function Dashboard({ onLogout, loading, error }: { onLogout: () =
       try {
         let response = await fetch("/api/auth/profile", { cache: "no-store" });
         if (response.status === 401) {
-          const refresh = await fetch("/api/auth/refresh", { method: "POST" });
+          const refresh = await refreshSession();
           if (refresh.ok) response = await fetch("/api/auth/profile", { cache: "no-store" });
           else if (refresh.status === 401) {
             if (active) await onLogout();

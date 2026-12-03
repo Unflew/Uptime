@@ -20,6 +20,13 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ac
     }
   }
   if (action === "logout") {
+    const token = request.cookies.get(REFRESH_COOKIE)?.value;
+    if (token) {
+      try {
+        const upstream = await fetch(`${backendUrl}/auth/logout`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ refresh_token: token }), signal: AbortSignal.timeout(10000) });
+        if (!upstream.ok) return NextResponse.json({ error: "Logout failed" }, { status: 503 });
+      } catch { return NextResponse.json({ error: "Service unavailable" }, { status: 503 }); }
+    }
     const response = NextResponse.json({ ok: true });
     response.cookies.delete(ACCESS_COOKIE);
     response.cookies.delete(REFRESH_COOKIE);

@@ -1,5 +1,7 @@
 "use client";
 
+import { refreshSession } from "../lib/session";
+
 import { FormEvent, useEffect, useState } from "react";
 import Dashboard from "./dashboard";
 
@@ -14,7 +16,7 @@ function restoreSession() {
         const session = await response.json();
         if (session.authenticated) return true;
         if (!session.canRefresh) return false;
-        return (await fetch("/api/auth/refresh", { method: "POST" })).ok;
+        return (await refreshSession()).ok;
       })
       .catch(() => false)
       .finally(() => { sessionRequest = null; });

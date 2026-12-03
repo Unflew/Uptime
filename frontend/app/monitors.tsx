@@ -1,5 +1,7 @@
 "use client";
 
+import { refreshSession } from "../lib/session";
+
 import { FormEvent, useEffect, useState } from "react";
 
 type Monitor = { id: number; url: string; interval_seconds: number; checked_at: string | null; status_code: number | null; is_up: boolean | null; response_ms: number | null };
@@ -15,7 +17,7 @@ export default function Monitors({ onLogout }: { onLogout: () => Promise<void> }
   async function request(input: string, init?: RequestInit) {
     let response = await fetch(input, init);
     if (response.status === 401) {
-      const refresh = await fetch("/api/auth/refresh", { method: "POST" });
+      const refresh = await refreshSession();
       if (refresh.ok) response = await fetch(input, init);
       else if (refresh.status === 401) { await onLogout(); throw new Error("session"); }
     }

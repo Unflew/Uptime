@@ -251,6 +251,25 @@ func (s *Service) Handler() http.Handler {
 		}
 		respond(w, http.StatusOK, tokens)
 	})
+	mux.HandleFunc("/auth/logout", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			respondError(w, http.StatusMethodNotAllowed, "method not allowed")
+			return
+		}
+		var req struct {
+			RefreshToken string `json:"refresh_token"`
+		}
+		if !decode(w, r, &req) || req.RefreshToken == "" {
+			respondError(w, http.StatusBadRequest, "refresh_token is required")
+			return
+		}
+		hash := sha256.Sum256([]byte(req.RefreshToken))
+		if err := s.db.WithContext(r.Context()).Where("token_hash = ?", hash[:]).Delete(&RefreshSession{}).Error; err != nil {
+			respondError(w, 500, "internal server error")
+			return
+		}
+		respond(w, http.StatusOK, map[string]bool{"ok": true})
+	})
 	mux.Handle("/auth/me", s.RequireAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id, _ := UserIDFromContext(r.Context())
 		if r.Method == http.MethodPatch {

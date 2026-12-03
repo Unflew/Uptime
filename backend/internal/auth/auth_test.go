@@ -147,8 +147,26 @@ func TestAvatarValidation(t *testing.T) {
 }
 
 func TestGenericFileUpload(t *testing.T) {
-	s := New(nil, "12345678901234567890123456789012", time.Minute, time.Hour)
-	token, _ := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.RegisteredClaims{Subject: "42", ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Minute))}).SignedString(s.secret)
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("set TEST_DATABASE_URL to a migrated test database")
+	}
+	db, err := database.Open(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sqlDB.Close()
+	var userID int64
+	if err := db.Raw("INSERT INTO users (login, password_hash) VALUES (?, ?) RETURNING id", fmt.Sprintf("file_%d", time.Now().UnixNano()), "unused").Scan(&userID).Error; err != nil {
+		t.Fatal(err)
+	}
+	defer db.Exec("DELETE FROM users WHERE id = ?", userID)
+	s := New(db, "12345678901234567890123456789012", time.Minute, time.Hour)
+	token, _ := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.RegisteredClaims{Subject: fmt.Sprint(userID), ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Minute))}).SignedString(s.secret)
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)
 	part, err := writer.CreateFormFile("file", "document.txt")
